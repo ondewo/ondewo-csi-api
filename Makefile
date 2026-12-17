@@ -5,11 +5,13 @@
 # ---------------- BEFORE RELEASE ----------------
 # 1 - Update Version Number
 # 2 - Update RELEASE.md
-# 3 - make build, commit and push its output
+# 3 - Point ONDEWO_*_API_GIT_BRANCH at the releases of the other APIs to copy
 # -------------- Release Process Steps (make ondewo_release) --------------
 # 1 - spc: branch and tag are new (locally and on origin), RELEASE.md has notes for the version
 # 2 - Get the GitHub token from a temporary devops-accounts clone, delete the clone
-# 3 - create the release branch and the tag, create the GitHub release
+# 3 - build: copy the protos of the pinned API releases into google/ and ondewo/
+# 4 - commit and push the version, the notes, the pins, the submodule pointers and the copied protos
+# 5 - create the release branch and the tag, create the GitHub release
 
 ########################################################
 # 		Variables
@@ -17,10 +19,10 @@
 
 # MUST BE THE SAME AS API in Mayor and Minor Version Number
 # example: API 2.9.0 --> Client 2.9.X
-ONDEWO_CSI_API_VERSION=5.9.0
-ONDEWO_NLU_API_GIT_BRANCH=tags/7.6.0
-ONDEWO_S2T_API_GIT_BRANCH=tags/7.6.0
-ONDEWO_T2S_API_GIT_BRANCH=tags/6.7.0
+ONDEWO_CSI_API_VERSION=5.10.0
+ONDEWO_NLU_API_GIT_BRANCH=tags/7.8.0
+ONDEWO_S2T_API_GIT_BRANCH=tags/7.8.0
+ONDEWO_T2S_API_GIT_BRANCH=tags/6.8.0
 ONDEWO_NLU_DIR=ondewo-nlu-api
 ONDEWO_S2T_DIR=ondewo-s2t-api
 ONDEWO_T2S_DIR=ondewo-t2s-api
@@ -181,21 +183,29 @@ update_githubio:
 ########################################################
 #		Submodules
 
-build: init_submodules checkout_defined_submodule_versions
+# Every client compiles the whole google/ and ondewo/ tree of this repository, so the protos of the other APIs are copies that the tag must hold.
+build: init_submodules checkout_defined_submodule_versions ## Copy the protos of the pinned API releases into google/ and ondewo/
+
+# The pins and the submodule pointers go into the release commit with the copied protos, so the tag records where its copies come from.
+RELEASE_COMMIT_PATHS = Makefile RELEASE.md google ondewo ${ONDEWO_NLU_DIR} ${ONDEWO_S2T_DIR} ${ONDEWO_T2S_DIR}
+
+# Adds and commits twice because a pre-commit hook may change files on the first attempt.
+commit_release_preparation: ## Commit and push the version, the notes, the pins, the submodule pointers and the copied protos
 	if [ -n "$$(git symbolic-ref --short -q HEAD)" ]; then \
 		git fetch --all; \
 		git pull; \
-		git status; \
-		git add google/*; \
-		git add ondewo/*; \
+		git add ${RELEASE_COMMIT_PATHS}; \
 		git status; \
 		git commit -m "Prepare for release of ondewo-csi-api ${ONDEWO_CSI_API_VERSION}" || true; \
-		# Required to run twice since pre-commit hook might change files; \
-		git add google/*; \
-		git add ondewo/*; \
+		git add ${RELEASE_COMMIT_PATHS}; \
 		git commit -m "Prepare for release of ondewo-csi-api ${ONDEWO_CSI_API_VERSION}" || true; \
 		git push; \
 	fi
+
+release_tree_committed_check: ## Fail unless the version, the notes, the pins, the submodule pointers and the copied protos are committed
+	@dirty="$$(git status --porcelain --ignore-submodules=dirty -- ${RELEASE_COMMIT_PATHS})"; \
+	if [ -n "$$dirty" ]; then echo "release_tree_committed_check: not committed, so the tag would not hold it:"; echo "$$dirty"; exit 1; fi; \
+	echo "release_tree_committed_check: everything the tag needs is committed"
 
 init_submodules: ## Initialize submodules
 	@echo "START initializing submodules ..."
@@ -210,7 +220,7 @@ checkout_defined_submodule_versions: ## Update submodule versions
 	git -C ${ONDEWO_NLU_DIR} checkout ${ONDEWO_NLU_API_GIT_BRANCH}
 	git -C ${ONDEWO_S2T_DIR} fetch --all
 	git -C ${ONDEWO_S2T_DIR} checkout ${ONDEWO_S2T_API_GIT_BRANCH}
-	if [ -d googleapis ]; then rm -Rf google; fi
+	if [ -d google ]; then rm -Rf google; fi
 	cp -r "${ONDEWO_NLU_DIR}/google" .
 	if [ -d ondewo/nlu ]; then rm -Rf ondewo/nlu; fi
 	if [ -d ondewo/s2t ]; then rm -Rf ondewo/s2t; fi
@@ -230,7 +240,8 @@ checkout_defined_submodule_versions: ## Update submodule versions
 # targeted form needs make >= 4.4). Nothing in this makefile is written to be parallel-safe, so it costs nothing.
 .NOTPARALLEL:
 
-release: create_release_branch create_release_tag build_and_release_to_github_via_docker ## Automate the entire release process
+# The protos are copied, committed and pushed BEFORE the branch and the tag: the clients generate their code from the tagged tree.
+release: build commit_release_preparation release_tree_committed_check create_release_branch create_release_tag build_and_release_to_github_via_docker ## Automate the entire release process
 	@echo "Release Finished"
 
 create_release_branch: ## Create Release Branch and push it to origin
@@ -371,7 +382,7 @@ check_proto_compiler_is_latest: ## Fail when ondewo-proto-compiler has a newer r
 ########################################################
 #		GITHUB
 
-build_and_release_to_github_via_docker: build build_utils_docker_image release_to_github_via_docker_image ## Release automation for building and releasing on GitHub via a docker image
+build_and_release_to_github_via_docker: build_utils_docker_image release_to_github_via_docker_image ## Release automation for building and releasing on GitHub via a docker image
 
 build_utils_docker_image: ## Build utils docker image
 	docker build -f Dockerfile.utils -t ${IMAGE_UTILS_NAME} .
