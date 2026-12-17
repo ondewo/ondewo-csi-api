@@ -2,6 +2,22 @@
 
 *****************
 
+## Release ONDEWO CSI API 5.10.0
+
+### Improvements
+
+* [[OND236-120]](https://ondewo.atlassian.net/browse/OND236-120) The vendored ondewo-nlu-api moves from 7.6.0 to 7.8.0: `SessionStep.interruption` (`SessionStepInterruption`), the `HeardTextPrecision` values `HEARD_TEXT_PRECISION_SENTENCE_ALIGNED` and `HEARD_TEXT_PRECISION_WORD_TIMED`, and `CreateAgentRequest.skip_system_entities`.
+* [[OND236-120]](https://ondewo.atlassian.net/browse/OND236-120) The vendored ondewo-s2t-api moves from 7.6.0 to 7.8.0: turn decisions, the per-request `acoustic_model_lookahead`, language detection, native nemotron streaming, processing metrics and the per-request Silero options (`TranscribeRequestConfig.silero`), which `ControlMessageServiceParameters.s2t_config` can carry.
+* [[OND236-120]](https://ondewo.atlassian.net/browse/OND236-120) The vendored ondewo-t2s-api moves from 6.7.0 to 6.8.0: `StreamingSynthesizeResponse` reports which part of the request text its audio speaks and its word timings.
+* [[OND236-120]](https://ondewo.atlassian.net/browse/OND236-120) `make ondewo_release` copies the protos of the pinned API releases and commits and pushes them together with the version, the release notes, the pins and the submodule pointers before it creates the release branch and the tag, and it stops if any of them is not committed. Updating another API only needs its pin in the `Makefile`; `make build` copies the protos without committing.
+* [[OND236-120]](https://ondewo.atlassian.net/browse/OND236-120) The Python client admits every 7.x `ondewo-nlu-client` and `ondewo-s2t-client` and every 6.x `ondewo-t2s-client`, so a minor release of these APIs needs no change in the Python client.
+
+### Backwards Compatibility
+
+No message of `ondewo/csi` changed, and the vendored protos only gain fields, messages and enum values. The C++, C#, Go, Java, JavaScript, Node.js, PHP, Rust, TypeScript and Angular clients carry their own copy of the vendored code, so their 5.10.0 releases carry the new NLU, S2T and T2S fields.
+
+*****************
+
 ## Release ONDEWO CSI API 5.9.0
 
 ### New Features
